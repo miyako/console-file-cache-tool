@@ -1,0 +1,35 @@
+name: build
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - configuration: Debug
+            platform: Win32
+          - configuration: Release
+            platform: Win32
+          - configuration: Release
+            platform: x64
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Add msbuild to PATH
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build
+        run: msbuild "file_cache_tool/Visual C++/file_cache_tool.sln" -m -p:Configuration=${{ matrix.configuration }} -p:Platform=${{ matrix.platform }} -p:PlatformToolset=v143 -p:WindowsTargetPlatformVersion=10.0
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: file_cache_tool-${{ matrix.configuration }}-${{ matrix.platform }}
+          path: file_cache_tool/Visual C++/${{ matrix.configuration }}/file_cache_tool.exe
