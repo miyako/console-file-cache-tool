@@ -58,6 +58,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "${GITHUB_REF_NAME}" \
+            --repo "${GITHUB_REPOSITORY}" \
             "file_cache_tool-32-bits.exe" \
             "file_cache_tool-64-bits.exe" \
             --title "${GITHUB_REF_NAME}" \
