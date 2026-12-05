@@ -32,4 +32,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: file_cache_tool-${{ matrix.configuration }}-${{ matrix.platform }}
-          path: file_cache_tool/Visual C++/${{ matrix.configuration }}/file_cache_tool.exe
+          path: file_cache_tool/Visual C++/**/file_cache_tool.exe
+          if-no-files-found: error
