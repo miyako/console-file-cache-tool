@@ -3,6 +3,59 @@
 extern char *optarg;
 extern int optind, opterr;
 
+#ifndef STATUS_SUCCESS
+#define STATUS_SUCCESS ((NTSTATUS)0x00000000L)
+#endif
+
+#ifndef SystemFileCacheInformationEx
+#define SystemFileCacheInformationEx 51
+#endif
+
+typedef struct _SYSTEM_FILECACHE_INFO_ {
+    ULONG_PTR CurrentSize;
+    ULONG_PTR PeakSize;
+    ULONG PageFaultCount;
+    ULONG_PTR MinimumWorkingSet;
+    ULONG_PTR MaximumWorkingSet;
+    ULONG_PTR CurrentSizeIncludingTransitionInPages;
+    ULONG_PTR PeakSizeIncludingTransitionInPages;
+    ULONG TransitionRePurposeCount;
+    ULONG Flags;
+} SYSTEM_FILECACHE_INFO_;
+
+static BOOL getCacheSize(SIZE_T *min, SIZE_T *max, DWORD *flags){
+
+    if(GetSystemFileCacheSize(min, max, flags)) return TRUE;
+
+    if(GetLastError() != ERROR_ARITHMETIC_OVERFLOW) return FALSE;
+
+    HMODULE ntdll = GetModuleHandle(TEXT("ntdll.dll"));
+    if(!ntdll) return FALSE;
+
+    typedef NTSTATUS (WINAPI *NtQuerySystemInformation_t)(ULONG, PVOID, ULONG, PULONG);
+    
+    NtQuerySystemInformation_t NtQuerySystemInformation = 
+        (NtQuerySystemInformation_t)GetProcAddress(ntdll, "NtQuerySystemInformation");
+    
+    if(!NtQuerySystemInformation) return FALSE;
+    
+    SYSTEM_FILECACHE_INFO_ info;
+    ULONG length = 0;
+    
+    if(NtQuerySystemInformation(SystemFileCacheInformationEx, &info, sizeof(info), &length) != STATUS_SUCCESS){
+        return FALSE;
+    }
+    
+    SYSTEM_INFO si;
+    GetSystemInfo(&si);
+    
+    *min = info.MinimumWorkingSet * si.dwPageSize;
+    *max = info.MaximumWorkingSet * si.dwPageSize;
+    *flags = info.Flags;
+    
+    return TRUE;
+}
+
 static void usage(void){
     fprintf(stderr, "usage: file_cache_tool [options]\n");
     fprintf(stderr, " -%c number: %s\n", OPT_SET_MAX , "set max size (KiB) ex. 16384"); 
@@ -47,9 +100,10 @@ void setMin(unsigned int min){
         
         SIZE_T max, old;DWORD flags;
         
-        if(!GetSystemFileCacheSize(&old, &max, &flags)){
+        if(!getCacheSize(&old, &max, &flags)){
             fprintf(stderr, "GetSystemFileCacheSize error: %lu\n", GetLastError());  
             errorInfo();
+            return;
         }
         
         if(!SetSystemFileCacheSize(min * 1024, max, FILE_CACHE_MIN_HARD_ENABLE)){
@@ -66,9 +120,10 @@ void setMax(unsigned int max){
         
         SIZE_T min, old;DWORD flags;
         
-        if(!GetSystemFileCacheSize(&min, &old, &flags)){
+        if(!getCacheSize(&min, &old, &flags)){
             fprintf(stderr, "GetSystemFileCacheSize error: %lu\n", GetLastError());  
             errorInfo();
+            return;
         }
         
         if(!SetSystemFileCacheSize(min, max * 1024, FILE_CACHE_MAX_HARD_ENABLE)){
@@ -82,13 +137,14 @@ void setMax(unsigned int max){
 void getInfo(){
     SIZE_T min, max;DWORD flags;
     
-    if(!GetSystemFileCacheSize(&min, &max, &flags)){
+    if(!getCacheSize(&min, &max, &flags)){
         fprintf(stderr, "GetSystemFileCacheSize error: %lu\n", GetLastError());  
         errorInfo();
+        return;
     }
     
-    fprintf(stderr, "Minimum File Cache Size:\t%lu bytes\n", min); 
-    fprintf(stderr, "Maximum File Cache Size:\t%lu bytes\n", max); 
+    fprintf(stderr, "Minimum File Cache Size:\t%llu bytes\n", (unsigned long long)min); 
+    fprintf(stderr, "Maximum File Cache Size:\t%llu bytes\n", (unsigned long long)max); 
     fprintf(stderr, "Minimum File Cache Size Enabled:\t%s\n", !!(flags & FILE_CACHE_MIN_HARD_ENABLE) ? "yes" : "no"); 
     fprintf(stderr, "Maximum File Cache Size Enabled:\t%s\n", !!(flags & FILE_CACHE_MAX_HARD_ENABLE) ? "yes" : "no"); 
 }
