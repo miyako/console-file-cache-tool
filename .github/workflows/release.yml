@@ -50,8 +50,8 @@ jobs:
 
       - name: Stage release assets
         run: |
-          cp "out/Win32/file_cache_tool.exe" "file_cache_tool-32-bits.exe"
-          cp "out/x64/file_cache_tool.exe" "file_cache_tool-64-bits.exe"
+          cp "$(find out/Win32 -name file_cache_tool.exe -print -quit)" "file_cache_tool-32-bits.exe"
+          cp "$(find out/x64 -name file_cache_tool.exe -print -quit)" "file_cache_tool-64-bits.exe"
 
       - name: Create release
         env:
